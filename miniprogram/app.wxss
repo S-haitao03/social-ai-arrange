@@ -1,0 +1,39 @@
+page {
+  background: #faf5f7;
+  color: #333;
+  font-size: 28rpx;
+  line-height: 1.5;
+}
+
+.card {
+  background: #fff;
+  border-radius: 24rpx;
+  padding: 32rpx;
+  margin: 24rpx;
+  box-shadow: 0 8rpx 32rpx rgba(232, 93, 140, 0.08);
+}
+
+.btn-primary {
+  background: linear-gradient(135deg, #ff8fab, #e85d8c);
+  color: #fff;
+  border-radius: 48rpx;
+  font-weight: 600;
+}
+
+.btn-ghost {
+  background: #fff;
+  color: #e85d8c;
+  border: 2rpx solid #f5c2d4;
+  border-radius: 48rpx;
+}
+
+.muted {
+  color: #999;
+  font-size: 24rpx;
+}
+
+.title-lg {
+  font-size: 36rpx;
+  font-weight: 700;
+  color: #222;
+}

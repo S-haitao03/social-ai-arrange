@@ -1,0 +1,60 @@
+.page {
+  padding-bottom: 48rpx;
+}
+
+.field {
+  display: flex;
+  align-items: center;
+  margin-top: 24rpx;
+  border-bottom: 1rpx solid #f3e6eb;
+  padding-bottom: 16rpx;
+}
+
+.field.col {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.label {
+  width: 140rpx;
+  flex-shrink: 0;
+  color: #666;
+}
+
+.field input,
+.picker-val {
+  flex: 1;
+  text-align: right;
+}
+
+.field.col .label {
+  width: auto;
+  margin-bottom: 12rpx;
+}
+
+.field textarea {
+  width: 100%;
+  min-height: 120rpx;
+  padding: 16rpx;
+  background: #faf5f7;
+  border-radius: 12rpx;
+  box-sizing: border-box;
+}
+
+.save {
+  margin-top: 40rpx;
+}
+
+.code-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 24rpx 0;
+}
+
+.code {
+  font-size: 48rpx;
+  font-weight: 800;
+  letter-spacing: 8rpx;
+  color: #e85d8c;
+}

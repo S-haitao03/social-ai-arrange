@@ -1,0 +1,102 @@
+.page {
+  padding-bottom: 48rpx;
+}
+
+.paired .partner-row {
+  display: flex;
+  align-items: center;
+  margin: 24rpx 0;
+}
+
+.avatar {
+  width: 96rpx;
+  height: 96rpx;
+  border-radius: 50%;
+  margin-right: 24rpx;
+  background: #eee;
+}
+
+.avatar.lg {
+  width: 160rpx;
+  height: 160rpx;
+  display: block;
+  margin: 24rpx auto;
+}
+
+.name {
+  font-size: 34rpx;
+  font-weight: 600;
+}
+
+.candidate {
+  text-align: center;
+  padding-top: 16rpx;
+}
+
+.tags {
+  margin: 16rpx 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12rpx;
+}
+
+.tag {
+  background: #ffe8f0;
+  color: #c94f7d;
+  padding: 8rpx 20rpx;
+  border-radius: 999rpx;
+  font-size: 22rpx;
+}
+
+.empty {
+  text-align: center;
+  padding: 24rpx 0;
+}
+
+.input {
+  border: 2rpx solid #f0d6df;
+  border-radius: 16rpx;
+  padding: 20rpx 24rpx;
+  margin: 24rpx 0;
+  background: #fff;
+}
+
+.actions button,
+.candidate button,
+.empty button {
+  margin-top: 24rpx;
+}
+
+.terminate-box {
+  margin-top: 24rpx;
+  padding: 24rpx;
+  background: #fff5f7;
+  border-radius: 16rpx;
+}
+
+.mini {
+  margin-top: 16rpx;
+  font-size: 26rpx;
+}
+
+.hint-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 40rpx 0;
+  background: #fff9fb;
+  border-radius: 16rpx;
+  margin-top: 24rpx;
+}
+
+.hint-text {
+  color: #e85d8c;
+  font-size: 28rpx;
+  margin-bottom: 16rpx;
+}
+
+.hint {
+  color: #e85d8c;
+  margin-top: 16rpx;
+}

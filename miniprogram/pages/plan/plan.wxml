@@ -1,0 +1,58 @@
+<view class="page">
+  <view wx:if="{{!partnership}}" class="card empty">
+    <text>暂无配对。请在「缘分」中通过推荐或邀请码绑定异性对象。</text>
+  </view>
+
+  <block wx:else>
+    <view class="card hero">
+      <view class="title-lg">与 {{partnership.partner.nickname}} 的约会助手</view>
+      <view class="muted">{{summary}}</view>
+    </view>
+
+    <view class="card" wx:if="{{plan}}">
+      <view class="section-title">餐厅推荐</view>
+      <view wx:for="{{plan.restaurants}}" wx:key="name" class="rest-item">
+        <view class="rest-name">{{item.name}} <text class="tag">{{item.tag}}</text></view>
+        <view class="muted">{{item.reason}}</view>
+        <view class="muted">{{item.distanceHint}}</view>
+      </view>
+    </view>
+
+    <view class="card" wx:if="{{plan}}">
+      <view class="section-title">共同话题</view>
+      <view class="sub">破冰</view>
+      <view wx:for="{{plan.topics.icebreakers}}" wx:key="*this" class="bullet">· {{item}}</view>
+      <view class="sub">基于共同兴趣</view>
+      <view wx:for="{{plan.topics.basedOnCommonInterests}}" wx:key="*this" class="bullet">· {{item}}</view>
+      <view class="sub">可深入</view>
+      <view wx:for="{{plan.topics.deep}}" wx:key="*this" class="bullet">· {{item}}</view>
+    </view>
+
+    <view class="card" wx:if="{{plan}}">
+      <view class="section-title">半日行程建议</view>
+      <view wx:for="{{plan.itinerary}}" wx:key="time" class="time-row">
+        <text class="time">{{item.time}}</text>
+        <view>
+          <text class="t-title">{{item.title}}</text>
+          <view class="muted">{{item.detail}}</view>
+        </view>
+      </view>
+    </view>
+
+    <view class="card" wx:if="{{plan && plan.extras}}">
+      <view class="section-title">更多实用提示</view>
+      <view class="sub">预算</view>
+      <view class="bullet">{{plan.extras.budgetHint}}</view>
+      <view class="sub">礼仪</view>
+      <view wx:for="{{plan.extras.etiquette}}" wx:key="*this" class="bullet">· {{item}}</view>
+      <view class="sub">安全</view>
+      <view wx:for="{{plan.extras.safety}}" wx:key="*this" class="bullet">· {{item}}</view>
+      <view class="sub">小游戏</view>
+      <view wx:for="{{plan.extras.miniGames}}" wx:key="*this" class="bullet">· {{item}}</view>
+      <view class="sub">约会后</view>
+      <view wx:for="{{plan.extras.followUp}}" wx:key="*this" class="bullet">· {{item}}</view>
+    </view>
+
+    <button class="btn-ghost refresh" bindtap="loadPlan" loading="{{loading}}">刷新方案</button>
+  </block>
+</view>

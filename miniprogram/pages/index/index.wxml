@@ -1,0 +1,54 @@
+<view class="page">
+  <view wx:if="{{partnership}}" class="card paired">
+    <view class="title-lg">你已配对成功</view>
+    <view class="muted">来源：{{partnership.source === 'match' ? '系统推荐' : '邀请码绑定'}}</view>
+    <view class="partner-row">
+      <image class="avatar" src="{{partnership.partner.avatar || defaultAvatar}}" mode="aspectFill" />
+      <view>
+        <text class="name">{{partnership.partner.nickname}}</text>
+        <view class="muted">{{partnership.partner.city || '未填写城市'}}</view>
+      </view>
+    </view>
+    <view wx:if="{{partnership.status === 'terminating'}}" class="terminate-box">
+      <text wx:if="{{partnership.terminateRequestedBy === myId}}">你已发起解约，等待对方确认</text>
+      <text wx:else>对方向你发起解约，请确认</text>
+      <button wx:if="{{partnership.terminateRequestedBy !== myId}}" class="btn-primary mini" bindtap="confirmTerminate">同意解约</button>
+      <button wx:if="{{partnership.terminateRequestedBy === myId}}" class="btn-ghost mini" bindtap="cancelTerminate">撤销申请</button>
+    </view>
+    <view wx:else class="actions">
+      <button class="btn-primary" bindtap="goPlan">进入约会方案</button>
+      <button class="btn-ghost" bindtap="requestTerminate">发起解约</button>
+    </view>
+  </view>
+
+  <block wx:else>
+    <view class="card">
+      <view class="title-lg">系统推荐</view>
+      <view class="muted">仅推荐异性；配对后此处不可用，直至双方解约。</view>
+      <view wx:if="{{!canMatch}}" class="hint-box">
+        <text class="hint-text">请先设置性别为「男」或「女」以开启推荐</text>
+        <button class="btn-primary mini" bindtap="goMine">去设置</button>
+      </view>
+      <view wx:elif="{{candidate}}" class="candidate">
+        <image class="avatar lg" src="{{candidate.avatar || defaultAvatar}}" mode="aspectFill" />
+        <text class="name">{{candidate.nickname}}</text>
+        <view class="muted">{{candidate.city || '城市未填'}} · {{candidate.bio || '暂无简介'}}</view>
+        <view class="tags">
+          <text wx:for="{{candidate.interests}}" wx:key="*this" class="tag">{{item}}</text>
+        </view>
+        <button class="btn-primary" bindtap="onLike">心动</button>
+      </view>
+      <view wx:else class="empty">
+        <text>{{matchHint || '暂无推荐，可尝试绑定或稍后再试'}}</text>
+        <button class="btn-ghost" bindtap="loadCandidate">换一批</button>
+      </view>
+    </view>
+
+    <view class="card">
+      <view class="title-lg">邀请码绑定</view>
+      <view class="muted">让对方在「我的」里复制 TA 的邀请码，仅异性可绑定。</view>
+      <input class="input" placeholder="输入对方 6 位邀请码" maxlength="8" value="{{bindCode}}" bindinput="onBindInput" />
+      <button class="btn-primary" bindtap="onBind">绑定</button>
+    </view>
+  </block>
+</view>

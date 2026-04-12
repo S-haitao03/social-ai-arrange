@@ -1,0 +1,44 @@
+<view class="page">
+  <view class="card">
+    <view class="title-lg">个人资料</view>
+    <view class="muted">性别将用于异性匹配与绑定，配对后修改请谨慎。</view>
+
+    <view class="field">
+      <text class="label">昵称</text>
+      <input value="{{form.nickname}}" bindinput="onNick" placeholder="昵称" />
+    </view>
+
+    <view class="field">
+      <text class="label">性别</text>
+      <picker mode="selector" range="{{genderLabels}}" range-key="label" value="{{genderIndex}}" bindchange="onGender">
+        <view class="picker-val">{{genderLabels[genderIndex].label}}</view>
+      </picker>
+    </view>
+
+    <view class="field">
+      <text class="label">城市</text>
+      <input value="{{form.city}}" bindinput="onCity" placeholder="如：上海" />
+    </view>
+
+    <view class="field col">
+      <text class="label">简介</text>
+      <textarea value="{{form.bio}}" bindinput="onBio" placeholder="一句话介绍自己" maxlength="200" />
+    </view>
+
+    <view class="field col">
+      <text class="label">兴趣标签</text>
+      <input value="{{interestsStr}}" bindinput="onInterests" placeholder="用逗号分隔，如：电影,徒步,咖啡" />
+    </view>
+
+    <button class="btn-primary save" bindtap="save" loading="{{saving}}">保存</button>
+  </view>
+
+  <view class="card">
+    <view class="title-lg">我的邀请码</view>
+    <view class="code-row" bindtap="copyCode">
+      <text class="code">{{user.inviteCode || '—'}}</text>
+      <text class="muted">点击复制</text>
+    </view>
+    <view class="muted">将邀请码发给异性好友，对方在「缘分」页输入即可绑定。</view>
+  </view>
+</view>

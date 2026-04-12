@@ -1,0 +1,33 @@
+<view class="page">
+  <view wx:if="{{!partnership}}" class="card empty">
+    <text>暂无配对对象，无法聊天。</text>
+  </view>
+
+  <block wx:elif="{{partnership.status !== 'active'}}">
+    <view class="card empty">
+      <text>解约流程中，聊天已暂停。请处理解约后再试。</text>
+    </view>
+  </block>
+
+  <block wx:else>
+    <scroll-view
+      class="msg-scroll"
+      scroll-y
+      scroll-into-view="{{scrollTo}}"
+      scroll-with-animation
+    >
+      <view
+        wx:for="{{messages}}"
+        wx:key="id"
+        id="m-{{item.id}}"
+        class="msg-row {{item.from_user === myId ? 'end' : ''}}"
+      >
+        <view class="bubble {{item.from_user === myId ? 'me' : 'them'}}">{{item.content}}</view>
+      </view>
+    </scroll-view>
+    <view class="composer">
+      <input class="input" value="{{input}}" bindinput="onInput" confirm-type="send" bindconfirm="send" placeholder="说点什么…" />
+      <button class="send btn-primary" bindtap="send">发送</button>
+    </view>
+  </block>
+</view>
