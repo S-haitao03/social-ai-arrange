@@ -18,6 +18,8 @@ db.exec(`
     bio TEXT DEFAULT '',
     city TEXT DEFAULT '',
     interests TEXT DEFAULT '[]',
+    latitude REAL,
+    longitude REAL,
     invite_code TEXT UNIQUE NOT NULL,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
@@ -41,6 +43,7 @@ db.exec(`
     user_high INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     source TEXT NOT NULL CHECK (source IN ('match','bind')),
     status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','terminating','ended')),
+    invite_code TEXT UNIQUE,
     terminate_requested_by INTEGER REFERENCES users(id),
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     UNIQUE (user_low, user_high)
@@ -54,9 +57,56 @@ db.exec(`
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
 
+  CREATE TABLE IF NOT EXISTS custom_locations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    partnership_id INTEGER NOT NULL REFERENCES partnerships(id) ON DELETE CASCADE,
+    added_by INTEGER NOT NULL REFERENCES users(id),
+    name TEXT NOT NULL,
+    type TEXT NOT NULL DEFAULT 'restaurant',
+    time TEXT,
+    detail TEXT,
+    latitude REAL,
+    longitude REAL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+
   CREATE INDEX IF NOT EXISTS idx_users_gender ON users(gender);
   CREATE INDEX IF NOT EXISTS idx_partnership_users ON partnerships(user_low, user_high);
 `);
+
+try {
+  db.prepare("ALTER TABLE custom_locations ADD COLUMN time TEXT").run();
+} catch (e) {}
+
+try {
+  db.prepare("ALTER TABLE custom_locations ADD COLUMN detail TEXT").run();
+} catch (e) {}
+
+try {
+  db.prepare("ALTER TABLE custom_locations ADD COLUMN latitude REAL").run();
+} catch (e) {}
+
+try {
+  db.prepare("ALTER TABLE custom_locations ADD COLUMN longitude REAL").run();
+} catch (e) {}
+
+try {
+  db.prepare("ALTER TABLE users ADD COLUMN latitude REAL").run();
+} catch (e) {}
+
+try {
+  db.prepare("ALTER TABLE users ADD COLUMN longitude REAL").run();
+} catch (e) {}
+
+try {
+  db.prepare("ALTER TABLE partnerships ADD COLUMN invite_code TEXT UNIQUE").run();
+} catch (e) {}
+
+const DEFAULT_AVATARS = {
+  male: 'https://api.dicebear.com/7.x/avataaars/png?seed=Felix&backgroundColor=b6e3f4',
+  female: 'https://api.dicebear.com/7.x/avataaars/png?seed=Aneka&backgroundColor=ffdfbf',
+  unknown: 'https://mmbiz.qpic.cn/mmbiz/icTdbqMLcApXxLWJlLpvIjQpLp6Ev0p0z/0?wx_fmt=png'
+};
 
 /** 种子数据：插入几个 Mock 用户以便测试推荐功能 */
 function seedMockData() {
@@ -71,11 +121,33 @@ function seedMockData() {
     const existing = db.prepare('SELECT 1 FROM users WHERE openid = ?').get(m.openid);
     if (!existing) {
       db.prepare(`
-        INSERT INTO users (openid, nickname, gender, city, bio, interests, invite_code)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-      `).run(m.openid, m.nickname, m.gender, m.city, m.bio, JSON.stringify(m.interests), 'MOCK' + m.openid.split('_')[1]);
+        INSERT INTO users (openid, nickname, gender, avatar, city, bio, interests, invite_code)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        m.openid, 
+        m.nickname, 
+        m.gender, 
+        DEFAULT_AVATARS[m.gender], 
+        m.city, 
+        m.bio, 
+        JSON.stringify(m.interests), 
+        'MOCK' + m.openid.split('_')[1]
+      );
     }
   }
+
+  // 特殊处理：更新可能存在的“小明”和“我”的头像
+  db.prepare(`
+    UPDATE users SET avatar = ? WHERE nickname LIKE '%小明%' AND gender = 'male' AND (avatar IS NULL OR avatar = '' OR avatar LIKE '%mmbiz%')
+  `).run(DEFAULT_AVATARS.male);
+  
+  db.prepare(`
+    UPDATE users SET avatar = ? WHERE gender = 'female' AND (avatar IS NULL OR avatar = '' OR avatar LIKE '%mmbiz%')
+  `).run(DEFAULT_AVATARS.female);
+
+  db.prepare(`
+    UPDATE users SET avatar = ? WHERE gender = 'male' AND (avatar IS NULL OR avatar = '' OR avatar LIKE '%mmbiz%')
+  `).run(DEFAULT_AVATARS.male);
 }
 
 seedMockData();
@@ -151,7 +223,7 @@ export function activePartnershipForUser(userId) {
   const uid = Number(userId);
   return db
     .prepare(
-      `SELECT * FROM partnerships WHERE (user_low = ? OR user_high = ?) AND status IN ('active','terminating')`
+      `SELECT * FROM partnerships WHERE (user_low = ? OR user_high = ?) AND status IN ('active','terminating') AND source = 'bind'`
     )
     .get(uid, uid);
 }

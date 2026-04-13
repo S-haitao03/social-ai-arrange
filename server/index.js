@@ -1,5 +1,6 @@
 import express from 'express';
 import cors from 'cors';
+import 'dotenv/config';
 import {
   db,
   ensureUser,
@@ -11,6 +12,7 @@ import {
   otherUserInPartnership,
 } from './db.js';
 import { buildDatePlan } from './planService.js';
+import { generateDatePlanWithAI, parseKeywordsToLocations } from './aiService.js';
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -45,6 +47,8 @@ function publicUser(u) {
     bio: u.bio,
     city: u.city,
     interests,
+    latitude: u.latitude,
+    longitude: u.longitude,
     inviteCode: u.invite_code,
   };
 }
@@ -68,12 +72,27 @@ app.get('/api/user/profile', auth, (req, res) => {
   res.json({ user: publicUser(req.user) });
 });
 
+const DEFAULT_AVATARS = {
+  male: 'https://api.dicebear.com/7.x/avataaars/png?seed=Felix&backgroundColor=b6e3f4',
+  female: 'https://api.dicebear.com/7.x/avataaars/png?seed=Aneka&backgroundColor=ffdfbf',
+  unknown: 'https://mmbiz.qpic.cn/mmbiz/icTdbqMLcApXxLWJlLpvIjQpLp6Ev0p0z/0?wx_fmt=png'
+};
+
 app.put('/api/user/profile', auth, (req, res) => {
   const { nickname, avatar, gender, bio, city, interests } = req.body || {};
   const g = gender === 'male' || gender === 'female' ? gender : req.user.gender;
+  
+  // 逻辑：如果用户更改了性别，且当前头像还是默认的或者是空的，则自动更新为对应性别的默认头像
+  let finalAvatar = avatar;
+  const isDefaultOrEmpty = !req.user.avatar || req.user.avatar.includes('dicebear.com') || req.user.avatar.includes('mmbiz.qpic.cn');
+  
+  if (g !== req.user.gender && isDefaultOrEmpty && !avatar) {
+    finalAvatar = DEFAULT_AVATARS[g];
+  }
+
   const row = updateUser(req.user.id, {
     nickname: nickname !== undefined ? String(nickname).slice(0, 32) : undefined,
-    avatar: avatar !== undefined ? String(avatar).slice(0, 512) : undefined,
+    avatar: finalAvatar !== undefined ? String(finalAvatar).slice(0, 512) : undefined,
     gender: g,
     bio: bio !== undefined ? String(bio).slice(0, 200) : undefined,
     city: city !== undefined ? String(city).slice(0, 32) : undefined,
@@ -95,98 +114,83 @@ app.get('/api/partnership', auth, (req, res) => {
       id: p.id,
       source: p.source,
       status: p.status,
+      inviteCode: p.invite_code,
       terminateRequestedBy: p.terminate_requested_by,
       partner: publicUser(other),
     },
   });
 });
 
-/** 推荐下一位（仅异性、且双方均未处于 active/terminating 配对） */
-app.get('/api/match/next', auth, (req, res) => {
+/** 通过邀请码绑定 */
+app.post('/api/bind/invite', auth, (req, res) => {
   const me = req.user;
-  const p = activePartnershipForUser(me.id);
-  if (p) {
-    return res.status(400).json({ error: '已有配对，无法使用推荐' });
+  const { inviteCode } = req.body || {};
+  if (!inviteCode) {
+    return res.status(400).json({ error: '邀请码不能为空' });
   }
+
+  // 1. 检查自己是否已有配对
+  const myActiveP = activePartnershipForUser(me.id);
+  if (myActiveP) {
+    return res.status(400).json({ error: '您已有活跃配对，无法绑定新邀请码' });
+  }
+
+  // 2. 查找邀请码对应的用户
+  const targetUser = db.prepare('SELECT * FROM users WHERE invite_code = ?').get(inviteCode);
+  if (!targetUser) {
+    return res.status(404).json({ error: '邀请码无效或不存在' });
+  }
+  if (targetUser.id === me.id) {
+    return res.status(400).json({ error: '不能绑定自己的邀请码' });
+  }
+
+  // 3. 检查对方是否已有配对
+  const targetActiveP = activePartnershipForUser(targetUser.id);
+  if (targetActiveP) {
+    return res.status(400).json({ error: '对方已有活跃配对，无法绑定' });
+  }
+
+  // 4. 检查性别是否匹配 (异性)
   const og = oppositeGender(me.gender);
-  if (!og) {
-    return res.status(400).json({ error: '请先在「我的」中设置性别为男或女，以便系统推荐异性' });
-  }
-
-  const liked = db.prepare('SELECT to_user FROM likes WHERE from_user = ?').all(me.id).map((r) => r.to_user);
-  const likedPlaceholders = liked.length ? liked.map(() => '?').join(',') : null;
-
-  let sql = `
-    SELECT u.* FROM users u
-    WHERE u.id != ?
-      AND u.gender = ?
-      AND NOT EXISTS (
-        SELECT 1 FROM partnerships p
-        WHERE p.status IN ('active','terminating')
-          AND (p.user_low = u.id OR p.user_high = u.id)
-      )
-  `;
-  const params = [me.id, og];
-  if (likedPlaceholders) {
-    sql += ` AND u.id NOT IN (${likedPlaceholders})`;
-    params.push(...liked);
-  }
-  sql += ` ORDER BY RANDOM() LIMIT 1`;
-
-  const candidate = db.prepare(sql).get(...params);
-  if (!candidate) {
-    return res.json({ candidate: null, message: '暂时没有合适的推荐，请稍后再试或尝试绑定' });
-  }
-  res.json({ candidate: publicUser(candidate) });
-});
-
-/** 喜欢 / 接受推荐：双向喜欢则建立配对 */
-app.post('/api/match/like', auth, (req, res) => {
-  const me = req.user;
-  const { targetId } = req.body || {};
-  const tid = Number(targetId);
-  if (!tid || tid === me.id) {
-    return res.status(400).json({ error: '参数无效' });
-  }
-  const p = activePartnershipForUser(me.id);
-  if (p) {
-    return res.status(400).json({ error: '已有配对' });
-  }
-  const target = getUserById(tid);
-  if (!target) return res.status(404).json({ error: '用户不存在' });
-  const og = oppositeGender(me.gender);
-  if (!og || target.gender !== og) {
+  if (!og || targetUser.gender !== og) {
     return res.status(400).json({ error: '仅可与异性建立配对' });
   }
 
-  const existing = db
-    .prepare('SELECT 1 FROM likes WHERE from_user = ? AND to_user = ?')
-    .get(tid, me.id);
-
-  db.prepare('INSERT OR IGNORE INTO likes (from_user, to_user) VALUES (?, ?)').run(me.id, tid);
-
-  if (existing) {
-    const low = Math.min(me.id, tid);
-    const high = Math.max(me.id, tid);
+  // 5. 建立配对
+  const low = Math.min(me.id, targetUser.id);
+  const high = Math.max(me.id, targetUser.id);
+  
+  try {
     db.prepare(`
-      INSERT INTO partnerships (user_low, user_high, source, status)
-      VALUES (?, ?, 'match', 'active')
+      INSERT INTO partnerships (user_low, user_high, source, status, invite_code)
+      VALUES (?, ?, 'bind', 'active', ?)
       ON CONFLICT(user_low, user_high) DO UPDATE SET
         status = 'active',
-        source = 'match',
+        source = 'bind',
+        invite_code = ?,
         terminate_requested_by = NULL
-    `).run(low, high);
+    `).run(low, high, inviteCode, inviteCode);
 
     const newP = activePartnershipForUser(me.id);
     const otherId = otherUserInPartnership(newP, me.id);
     return res.json({
       matched: true,
-      partnership: { id: newP.id, source: 'match', partner: publicUser(getUserById(otherId)) },
+      partnership: {
+        id: newP.id,
+        source: newP.source,
+        status: newP.status,
+        inviteCode: newP.invite_code,
+        terminateRequestedBy: newP.terminate_requested_by,
+        partner: publicUser(getUserById(otherId)),
+      },
     });
+  } catch (err) {
+    console.error('绑定邀请码失败:', err);
+    return res.status(500).json({ error: '绑定失败: ' + err.message });
   }
-
-  res.json({ matched: false, message: '已向对方送出心动，等待对方回应' });
 });
+
+
 
 /** 通过邀请码绑定 */
 app.post('/api/bind', auth, (req, res) => {
@@ -318,7 +322,7 @@ app.post('/api/chat/send', auth, (req, res) => {
 });
 
 /** 约会方案（餐厅、话题、行程、天气提示等） */
-app.get('/api/plan/suggestions', auth, (req, res) => {
+app.get('/api/plan/suggestions', auth, async (req, res) => {
   const me = req.user;
   const p = activePartnershipForUser(me.id);
   if (!p) {
@@ -330,8 +334,156 @@ app.get('/api/plan/suggestions', auth, (req, res) => {
   if (!b) {
     return res.status(404).json({ error: '配对的用户不存在' });
   }
-  const plan = buildDatePlan(a, b);
-  res.json(plan);
+  const customLocs = db.prepare('SELECT * FROM custom_locations WHERE partnership_id = ?').all(p.id);
+  try {
+    const plan = await buildDatePlan(a, b, customLocs);
+    res.json(plan);
+  } catch (error) {
+    res.status(500).json({ error: '生成方案失败' });
+  }
+});
+
+/** 自定义地点 API */
+app.get('/api/plan/locations', auth, (req, res) => {
+  const me = req.user;
+  const p = activePartnershipForUser(me.id);
+  if (!p) return res.status(400).json({ error: '需要先配对' });
+  const rows = db.prepare('SELECT * FROM custom_locations WHERE partnership_id = ?').all(p.id);
+  res.json({ locations: rows });
+});
+
+app.post('/api/plan/locations', auth, async (req, res) => {
+  const me = req.user;
+  let { name, type, time, detail, latitude, longitude } = req.body || {};
+  const n = String(name || '').trim();
+  if (!n) return res.status(400).json({ error: '地点名称不能为空' });
+  const p = activePartnershipForUser(me.id);
+  if (!p) return res.status(400).json({ error: '需要先配对' });
+
+  // 如果没有经纬度，尝试 AI 解析
+  if (!latitude || !longitude) {
+    try {
+      const result = await parseKeywordsToLocations(`我在${me.city || '北京'}，请帮我解析这个地点的详细信息和坐标：${n}`, me.city || '北京');
+      if (result.locations && result.locations.length > 0) {
+        const loc = result.locations[0];
+        latitude = loc.latitude;
+        longitude = loc.longitude;
+        if (!detail) detail = loc.detail;
+        if (!type) type = loc.type;
+      }
+    } catch (e) {
+      console.warn('自动解析坐标失败:', e.message);
+    }
+  }
+
+  try {
+    db.prepare(
+      `INSERT INTO custom_locations (partnership_id, added_by, name, type, time, detail, latitude, longitude) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(p.id, me.id, n, type || 'spot', time || null, detail || null, latitude || null, longitude || null);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('添加地点失败:', err);
+    res.status(500).json({ error: '服务器添加地点失败: ' + err.message });
+  }
+});
+
+app.delete('/api/plan/locations/:id', auth, (req, res) => {
+  const me = req.user;
+  const id = Number(req.params.id);
+  const p = activePartnershipForUser(me.id);
+  if (!p) return res.status(400).json({ error: '需要先配对' });
+  db.prepare('DELETE FROM custom_locations WHERE id = ? AND partnership_id = ?').run(id, p.id);
+  res.json({ ok: true });
+});
+
+app.put('/api/plan/locations/:id', auth, async (req, res) => {
+  const me = req.user;
+  const id = Number(req.params.id);
+  let { name, time, detail, latitude, longitude } = req.body || {};
+  const p = activePartnershipForUser(me.id);
+  if (!p) return res.status(400).json({ error: '需要先配对' });
+
+  // 如果名字改了且没有经纬度，尝试 AI 重新解析
+  if (name && (!latitude || !longitude)) {
+    try {
+      const result = await parseKeywordsToLocations(`我在${me.city || '北京'}，请帮我解析这个地点的详细信息和坐标：${name}`, me.city || '北京');
+      if (result.locations && result.locations.length > 0) {
+        const loc = result.locations[0];
+        latitude = loc.latitude;
+        longitude = loc.longitude;
+        if (!detail) detail = loc.detail;
+      }
+    } catch (e) {
+      console.warn('更新时自动解析坐标失败:', e.message);
+    }
+  }
+  
+  try {
+    db.prepare(
+      `UPDATE custom_locations SET name = ?, time = ?, detail = ?, latitude = ?, longitude = ? WHERE id = ? AND partnership_id = ?`
+    ).run(name, time, detail || null, latitude || null, longitude || null, id, p.id);
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: '更新失败: ' + err.message });
+  }
+});
+
+/** 解析单一地点名称以获取坐标 */
+app.post('/api/plan/resolve-location', auth, async (req, res) => {
+  const me = req.user;
+  const { name } = req.body || {};
+  if (!name) return res.status(400).json({ error: '地点名称不能为空' });
+
+  try {
+    const result = await parseKeywordsToLocations(`我在${me.city || '北京'}，请帮我解析这个地点的详细信息和坐标：${name}`, me.city || '北京');
+    if (result.locations && result.locations.length > 0) {
+      res.json({ location: result.locations[0] });
+    } else {
+      res.status(404).json({ error: '无法解析该地点' });
+    }
+  } catch (error) {
+    console.error('解析地点失败:', error);
+    res.status(500).json({ error: '解析失败: ' + error.message });
+  }
+});
+
+/** AI 关键词智能规划 */
+app.post('/api/plan/ai-chat', auth, async (req, res) => {
+  const me = req.user;
+  const { message } = req.body || {};
+  if (!message) return res.status(400).json({ error: '消息内容不能为空' });
+
+  const p = activePartnershipForUser(me.id);
+  if (!p) return res.status(400).json({ error: '需要先配对' });
+
+  try {
+    // 1. 调用 AI 解析关键词
+    const result = await parseKeywordsToLocations(message, me.city || '北京');
+    
+    if (result.locations && result.locations.length > 0) {
+      // 2. 开启事务：先删除旧数据，再插入新数据
+      const transaction = db.transaction((locs) => {
+        // 删除该配对下的所有旧心愿地点
+        db.prepare('DELETE FROM custom_locations WHERE partnership_id = ?').run(p.id);
+        
+        const insert = db.prepare(
+          `INSERT INTO custom_locations (partnership_id, added_by, name, type, time, detail, latitude, longitude) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+        );
+        for (const loc of locs) {
+          insert.run(p.id, me.id, loc.name, loc.type, loc.time, loc.detail || null, loc.latitude || null, loc.longitude || null);
+        }
+      });
+      
+      transaction(result.locations);
+    }
+
+    // 3. 异步触发一次“建议生成”，让 AI 补充详细描述和简介（可选）
+    // 这里为了响应速度，先返回 ok，前端随后会调用 suggestions 获取 AI 润色后的结果
+    res.json({ ok: true, count: result.locations?.length || 0 });
+  } catch (error) {
+    console.error('AI 关键词规划失败:', error);
+    res.status(500).json({ error: 'AI 规划失败: ' + error.message });
+  }
 });
 
 app.get('/api/health', (_, res) => {

@@ -4,55 +4,193 @@
   </view>
 
   <block wx:else>
-    <view class="card hero">
-      <view class="title-lg">与 {{partnership.partner.nickname}} 的约会助手</view>
-      <view class="muted">{{summary}}</view>
-    </view>
-
-    <view class="card" wx:if="{{plan}}">
-      <view class="section-title">餐厅推荐</view>
-      <view wx:for="{{plan.restaurants}}" wx:key="name" class="rest-item">
-        <view class="rest-name">{{item.name}} <text class="tag">{{item.tag}}</text></view>
-        <view class="muted">{{item.reason}}</view>
-        <view class="muted">{{item.distanceHint}}</view>
+    <!-- 头部标题区 -->
+    <view class="header-section">
+      <view class="title-row">
+        <text class="main-title">与 {{partnership.partner.nickname}} 的约会行程</text>
+        <view class="settings-icon">⚙️</view>
+      </view>
+      <view class="meta-info">
+        <text>1天行程 ></text>
+      </view>
+      <view class="avatar-group">
+        <image class="mini-avatar" src="{{partnership.partner.avatar || '../../images/tab_mine.png'}}" />
+        <view class="add-user">+</view>
       </view>
     </view>
 
-    <view class="card" wx:if="{{plan}}">
-      <view class="section-title">共同话题</view>
-      <view class="sub">破冰</view>
-      <view wx:for="{{plan.topics.icebreakers}}" wx:key="*this" class="bullet">· {{item}}</view>
-      <view class="sub">基于共同兴趣</view>
-      <view wx:for="{{plan.topics.basedOnCommonInterests}}" wx:key="*this" class="bullet">· {{item}}</view>
-      <view class="sub">可深入</view>
-      <view wx:for="{{plan.topics.deep}}" wx:key="*this" class="bullet">· {{item}}</view>
-    </view>
+    <!-- 选项卡导航 -->
+    <scroll-view scroll-x class="tab-bar" enhanced show-scrollbar="{{false}}">
+      <view class="tab-item {{activeTab === 'custom' ? 'active' : ''}}" bindtap="switchTab" data-tab="custom">心愿地点</view>
+      <view class="tab-item {{activeTab === 'itinerary' ? 'active' : ''}}" bindtap="switchTab" data-tab="itinerary">详细行程</view>
+      <view class="tab-item {{activeTab === 'overview' ? 'active' : ''}}" bindtap="switchTab" data-tab="overview">总览</view>
+      <view class="tab-item plus">+</view>
+    </scroll-view>
 
-    <view class="card" wx:if="{{plan}}">
-      <view class="section-title">半日行程建议</view>
-      <view wx:for="{{plan.itinerary}}" wx:key="time" class="time-row">
-        <text class="time">{{item.time}}</text>
-        <view>
-          <text class="t-title">{{item.title}}</text>
-          <view class="muted">{{item.detail}}</view>
+    <!-- 心愿地点视图 -->
+    <view wx:if="{{activeTab === 'custom'}}" class="content-view">
+      <!-- AI 智能规划对话框 -->
+      <view class="card ai-chat-card-large">
+        <view class="ai-header">
+          <text class="ai-badge">AI 灵感</text>
+          <view class="section-title ai-title-new">描述你的完美约会</view>
+        </view>
+        <view class="ai-input-wrapper-new">
+          <textarea class="ai-textarea-large" placeholder="例如：我想下午2点在颐和园看日落，晚上去五道口吃韩料，希望行程轻松一点..." value="{{aiKeyword}}" bindinput="onAIInput" maxlength="300" />
+          <button class="ai-gen-btn-new {{aiLoading ? 'loading' : ''}}" bindtap="planWithAIKeywords" disabled="{{aiLoading}}">
+            <text wx:if="{{!aiLoading}}">✨ 开始智能规划</text>
+            <text wx:else>正在构思行程...</text>
+          </button>
+        </view>
+        <view class="ai-tips">
+          <text class="tip-item">💡 包含时间会让规划更精准</text>
+          <text class="tip-item">📍 也可以直接输入关键词</text>
         </view>
       </view>
     </view>
 
-    <view class="card" wx:if="{{plan && plan.extras}}">
-      <view class="section-title">更多实用提示</view>
-      <view class="sub">预算</view>
-      <view class="bullet">{{plan.extras.budgetHint}}</view>
-      <view class="sub">礼仪</view>
-      <view wx:for="{{plan.extras.etiquette}}" wx:key="*this" class="bullet">· {{item}}</view>
-      <view class="sub">安全</view>
-      <view wx:for="{{plan.extras.safety}}" wx:key="*this" class="bullet">· {{item}}</view>
-      <view class="sub">小游戏</view>
-      <view wx:for="{{plan.extras.miniGames}}" wx:key="*this" class="bullet">· {{item}}</view>
-      <view class="sub">约会后</view>
-      <view wx:for="{{plan.extras.followUp}}" wx:key="*this" class="bullet">· {{item}}</view>
+    <!-- 详细行程视图 -->
+    <view wx:if="{{activeTab === 'itinerary'}}" class="content-view">
+      <!-- 加载状态展示 -->
+      <view class="card loading-card" wx:if="{{loading}}">
+        <view class="loading-content">
+          <view class="spinner"></view>
+          <text class="loading-text">AI 正在为您精心规划行程...</text>
+        </view>
+      </view>
+
+      <block wx:if="{{!loading}}">
+        <view class="card itinerary-card" wx:if="{{customLocs.length > 0}}">
+          <view class="card-header itinerary-header-row">
+            <view class="header-left">
+              <text class="card-title">半日行程建议</text>
+              <text class="card-subtitle">点击环节可快速修改</text>
+            </view>
+            <view class="add-itinerary-btn" bindtap="openAddModal">
+              <text class="plus-icon">+</text>
+              <text>添加</text>
+            </view>
+          </view>
+          <view class="itinerary-list">
+            <view wx:for="{{customLocs}}" wx:key="id" class="time-row" bindtap="changeItineraryPoint" data-index="{{index}}">
+              <view class="time-point">
+                <text class="time-text">{{item.time || '待定'}}</text>
+                <view class="time-dot"></view>
+                <view wx:if="{{index < customLocs.length - 1}}" class="time-line"></view>
+              </view>
+              <view class="time-content">
+                <text class="t-title">{{item.name}}</text>
+                <view class="muted" wx:if="{{item.detail}}">{{item.detail}}</view>
+              </view>
+              <view class="edit-icon">✏️</view>
+            </view>
+          </view>
+        </view>
+
+        <!-- 景点百科模块 -->
+        <view class="card spot-desc-card" wx:if="{{plan && plan.spotDescriptions && plan.spotDescriptions.length > 0}}">
+          <view class="card-header">
+            <text class="card-title">景点百科</text>
+            <text class="card-subtitle">AI 为您总结的地点特色</text>
+          </view>
+          <view class="spot-list">
+            <view wx:for="{{plan.spotDescriptions}}" wx:key="name" class="spot-info-item">
+              <view class="spot-info-header">
+                <text class="spot-dot">📍</text>
+                <text class="spot-name">{{item.name}}</text>
+              </view>
+              <view class="spot-desc-text">{{item.desc}}</view>
+            </view>
+          </view>
+        </view>
+
+        <view class="card empty" wx:if="{{customLocs.length === 0}}">
+          <text>暂无详细行程。请在「心愿地点」中描述您的约会想法，让 AI 帮您规划。</text>
+        </view>
+      </block>
     </view>
 
-    <button class="btn-ghost refresh" bindtap="loadPlan" loading="{{loading}}">刷新方案</button>
+    <!-- 总览视图 -->
+    <view wx:if="{{activeTab === 'overview'}}" class="content-view">
+      <view class="overview-container-new">
+        <view class="map-wrapper-premium">
+          <map id="myMap" class="map-premium" latitude="{{mapCenter.latitude}}" longitude="{{mapCenter.longitude}}" markers="{{markers}}" polyline="{{polyline}}" show-location="true">
+            <!-- 浮动里程标签 -->
+            <cover-view class="map-floating-tag" wx:if="{{totalDistance > 0}}">
+              <cover-view class="tag-label">DAY 1</cover-view>
+              <cover-view class="tag-val">{{totalDistance}}km</cover-view>
+            </cover-view>
+
+            <!-- 底部左侧查看地图按钮 -->
+            <cover-view class="map-btn-left" bindtap="openFullMap">
+              <cover-view class="btn-icon-emoji">🗺️</cover-view>
+              <cover-view class="btn-text">查看地图</cover-view>
+            </cover-view>
+
+            <!-- 底部右侧全屏/中心图标 -->
+            <cover-view class="map-btn-right" bindtap="resetMapCenter">
+              <cover-view class="btn-icon-emoji">🎯</cover-view>
+            </cover-view>
+          </map>
+        </view>
+
+        <view class="day-card-premium" wx:if="{{customLocs.length > 0}}">
+          <view class="premium-header-simple">
+            <text class="header-title-lg">第一天</text>
+            <text class="header-desc-sm">{{partnership.partner.city || '城市探索'}} · 共 {{customLocs.length}} 个地点</text>
+          </view>
+          
+          <view class="path-steps-modern">
+            <view wx:for="{{customLocs}}" wx:key="id" class="modern-step">
+              <view class="step-num-badge {{index === 0 ? 'start' : (index === customLocs.length - 1 ? 'end' : '')}}">
+                {{index + 1}}
+              </view>
+              <view class="step-main-content">
+                <view class="step-top-row">
+                  <text class="step-name-text">{{item.name}}</text>
+                  <text class="step-time-text">{{item.time || '待定'}}</text>
+                </view>
+                <text class="step-detail-text" wx:if="{{item.detail}}">{{item.detail}}</text>
+              </view>
+              <view wx:if="{{index < customLocs.length - 1}}" class="modern-step-line"></view>
+            </view>
+          </view>
+        </view>
+      </view>
+    </view>
   </block>
+
+  <!-- 编辑行程弹窗 -->
+  <view class="modal-mask" wx:if="{{showEditModal}}" bindtap="closeEditModal">
+    <view class="modal-container" catchtap="catchTapModal">
+      <view class="modal-header">
+        <text class="modal-title">{{isAdding ? '添加新行程' : '编辑行程环节'}}</text>
+        <view class="modal-close" bindtap="closeEditModal">×</view>
+      </view>
+      
+      <view class="modal-body">
+        <view class="form-item">
+          <text class="form-label">地点名称</text>
+          <input class="form-input" value="{{editingName}}" bindinput="onEditNameInput" placeholder="输入地点名称" focus="{{showEditModal}}" />
+        </view>
+        
+        <view class="form-item">
+          <text class="form-label">计划时间</text>
+          <picker mode="time" value="{{editingTime}}" bindchange="onEditTimeChange">
+            <view class="form-picker-val">{{editingTime}}</view>
+          </picker>
+        </view>
+
+        <view class="form-item">
+          <text class="form-label">环节描述/备注</text>
+          <textarea class="form-textarea" value="{{editingDetail}}" bindinput="onEditDetailInput" placeholder="输入对此环节的备注（如：必点招牌菜、看日落最佳位置等）" />
+        </view>
+      </view>
+
+      <view class="modal-footer">
+        <button wx:if="{{!isAdding}}" class="btn-delete" bindtap="deleteItineraryItem">删除环节</button>
+        <button class="btn-save" bindtap="saveEdit">{{isAdding ? '立即添加' : '保存修改'}}</button>
+      </view>
+    </view>
+  </view>
 </view>

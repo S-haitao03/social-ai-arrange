@@ -10,6 +10,7 @@ function request(method, path, data) {
       url: API_BASE + path,
       method,
       data: data || {},
+      timeout: 60000, // 增加超时时间到 60s
       header: {
         'Content-Type': 'application/json',
         Authorization: 'Bearer ' + getToken(),
@@ -22,7 +23,8 @@ function request(method, path, data) {
           return;
         }
         if (res.statusCode >= 400) {
-          reject(new Error((res.data && res.data.error) || '请求失败'));
+          const msg = (res.data && res.data.error) || '请求失败(' + res.statusCode + ')';
+          reject(new Error(msg));
           return;
         }
         resolve(res.data);
@@ -46,5 +48,6 @@ module.exports = {
   get: (p, query) => request('GET', buildGet(p, query)),
   post: (p, d) => request('POST', p, d),
   put: (p, d) => request('PUT', p, d),
+  delete: (p, d) => request('DELETE', p, d),
   API_BASE,
 };

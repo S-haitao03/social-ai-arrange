@@ -5,10 +5,8 @@ Page({
   data: {
     partnership: null,
     myId: null,
-    candidate: null,
-    matchHint: '',
     bindCode: '',
-    canMatch: true,
+    myAvatar: '',
     defaultAvatar:
       'https://mmbiz.qpic.cn/mmbiz/icTdbqMLcApXxLWJlLpvIjQpLp6Ev0p0z/0?wx_fmt=png',
   },
@@ -23,58 +21,18 @@ Page({
 
   sync() {
     const user = wx.getStorageSync('user') || app.globalData.user;
-    const canMatch = !!(user && (user.gender === 'male' || user.gender === 'female'));
-    this.setData({ myId: user && user.id, canMatch });
+    this.setData({ 
+      myId: user && user.id, 
+      myAvatar: user && user.avatar,
+    });
     app
       .fetchPartnership()
       .then((p) => {
         this.setData({ partnership: p });
-        if (!p && canMatch) this.loadCandidate();
       })
       .catch(() => {
-        if (canMatch) this.loadCandidate();
+        // do nothing
       });
-  },
-
-  loadCandidate() {
-    if (this.data.partnership) return;
-    if (!this.data.canMatch) return;
-    api
-      .get('/api/match/next')
-      .then((res) => {
-        this.setData({
-          candidate: res.candidate,
-          matchHint: res.message || '',
-        });
-      })
-      .catch((e) => {
-        wx.showToast({ title: e.message, icon: 'none' });
-      });
-  },
-
-  onLike() {
-    const c = this.data.candidate;
-    if (!c) return;
-    api
-      .post('/api/match/like', { targetId: c.id })
-      .then((res) => {
-        if (res.matched) {
-          wx.showToast({ title: '匹配成功', icon: 'success' });
-          app.globalData.partnership = {
-            id: res.partnership.id,
-            source: res.partnership.source,
-            status: 'active',
-            terminateRequestedBy: null,
-            partner: res.partnership.partner,
-          };
-          this.setData({ partnership: app.globalData.partnership, candidate: null });
-          wx.switchTab({ url: '/pages/plan/plan' });
-        } else {
-          wx.showToast({ title: res.message || '已发送', icon: 'none' });
-          this.loadCandidate();
-        }
-      })
-      .catch((e) => wx.showToast({ title: e.message, icon: 'none' }));
   },
 
   onBindInput(e) {
@@ -83,18 +41,19 @@ Page({
 
   onBind() {
     const code = (this.data.bindCode || '').trim().toUpperCase();
-    if (code.length < 4) {
-      wx.showToast({ title: '请输入邀请码', icon: 'none' });
+    if (code.length < 6) { // 邀请码长度改为 6 位
+      wx.showToast({ title: '请输入 6 位邀请码', icon: 'none' });
       return;
     }
     api
-      .post('/api/bind', { inviteCode: code })
+      .post('/api/bind/invite', { inviteCode: code }) // 调用新的绑定接口
       .then((res) => {
         wx.showToast({ title: '绑定成功', icon: 'success' });
         app.globalData.partnership = {
           id: res.partnership.id,
           source: res.partnership.source,
           status: 'active',
+          inviteCode: res.partnership.inviteCode, // 新增 inviteCode 字段
           terminateRequestedBy: null,
           partner: res.partnership.partner,
         };

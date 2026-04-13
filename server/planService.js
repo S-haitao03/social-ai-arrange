@@ -1,3 +1,5 @@
+import { generateDatePlanWithAI } from './aiService.js';
+
 /**
  * 基于双方资料的约会方案（可后续替换为真实大模型 API）
  */
@@ -25,50 +27,115 @@ const TOPIC_SEEDS = [
   '一道你拿手的菜或想学的菜',
 ];
 
-export function buildDatePlan(userA, userB) {
-  const city = userA.city || userB.city || '同城';
-  const ia = parseInterests(userA);
-  const ib = parseInterests(userB);
-  const common = ia.filter((x) => ib.includes(x));
-  const merged = [...new Set([...ia, ...ib])].slice(0, 8);
+const EXTRAS = {
+  budgetHint: '人均可参考 80–200 元区间，首次约会不必铺张',
+  etiquette: ['提前确认忌口与辣度', '主动 AA 或提前说好请客方式', '注意手机静音，专注倾听'],
+  safety: ['首次尽量选公共场所', '夜间注意回家路线', '可把行程分享给信任的人'],
+  miniGames: ['「二选一」快问快答', '互相推荐一首歌当场一起听'],
+  followUp: ['结束前约定下次大致时间窗口', '当晚简单报平安消息'],
+};
 
-  const restaurants = RESTAURANTS.map((r, i) => ({
-    ...r,
-    score: 0.85 - i * 0.02,
-    distanceHint: city === '同城' ? '建议选地铁 30 分钟内' : `「${city}」商圈 3km 内`,
-  }));
+export async function buildDatePlan(userA, userB, customLocs = []) {
+  try {
+    // 优先尝试 AI 生成
+    const aiPlan = await generateDatePlanWithAI(userA, userB, customLocs);
+    return {
+      ...aiPlan,
+      generatedAt: new Date().toISOString(),
+      isAI: true,
+    };
+  } catch (err) {
+    console.warn('AI 生成失败，切换为本地降级逻辑:', err.message);
+    // 以下为本地降级逻辑 (原有逻辑)
+    const city = userA.city || userB.city || '同城';
+    const ia = parseInterests(userA);
+    const ib = parseInterests(userB);
+    const common = ia.filter((x) => ib.includes(x));
+    const merged = [...new Set([...ia, ...ib])].slice(0, 8);
 
-  const topics = {
-    icebreakers: TOPIC_SEEDS.slice(0, 4),
-    basedOnCommonInterests:
-      common.length > 0
-        ? common.map((t) => `聊聊你们都感兴趣的「${t}」：最近有什么新发现？`)
-        : ['从「最近的小确幸」开始分享一件开心事'],
-    deep: ['对未来的一个小目标', '你心中理想的周末一天'],
-  };
+    // 如果有自定义地点，将其置顶
+    const customRests = customLocs
+      .filter((l) => l.type === 'restaurant')
+      .map((l) => ({
+        name: l.name,
+        tag: '自定义推荐',
+        reason: '你们标记过想去的地方',
+        score: 1.0,
+        distanceHint: '按计划前往',
+      }));
 
-  const itinerary = [
-    { time: '16:00', title: '碰头', detail: '选地标清晰、好找的门或地铁口' },
-    { time: '16:30', title: '咖啡或散步', detail: '先轻松走动，缓解紧张' },
-    { time: '18:00', title: '正餐', detail: restaurants[0]?.name + ' 或同类备选' },
-    { time: '20:00', title: '收尾', detail: '尊重节奏，顺路再聊 20 分钟' },
-  ];
+    const baseRestaurants = RESTAURANTS.map((r, i) => ({
+      ...r,
+      score: 0.85 - i * 0.02,
+      distanceHint: city === '同城' ? '建议选地铁 30 分钟内' : `「${city}」商圈 3km 内`,
+    }));
 
-  const extras = {
-    budgetHint: '人均可参考 80–200 元区间，首次约会不必铺张',
-    etiquette: ['提前确认忌口与辣度', '主动 AA 或提前说好请客方式', '注意手机静音，专注倾听'],
-    safety: ['首次尽量选公共场所', '夜间注意回家路线', '可把行程分享给信任的人'],
-    miniGames: ['「二选一」快问快答', '互相推荐一首歌当场一起听'],
-    followUp: ['结束前约定下次大致时间窗口', '当晚简单报平安消息'],
-  };
+    const restaurants = [...customRests, ...baseRestaurants].slice(0, 5);
 
-  return {
-    summary: `基于资料：${userA.nickname} × ${userB.nickname}，同城「${city}」可优先考虑氛围型餐厅与轻量步行路线。`,
-    mergedTags: merged,
-    restaurants,
-    topics,
-    itinerary,
-    extras,
-    generatedAt: new Date().toISOString(),
-  };
+    const customSpots = customLocs.filter((l) => l.type === 'spot').map((l) => l.name);
+
+    const spotDescriptions = customSpots.map(name => ({
+      name,
+      desc: `位于 ${city} 的人气地点，适合与心爱的人一起漫步，留下美好回忆。`
+    }));
+
+    if (spotDescriptions.length === 0) {
+      spotDescriptions.push({ name: '约会圣地', desc: '每一个角落都散发着浪漫气息，是享受二人世界的绝佳选择。' });
+    }
+
+    // 本地降级时根据心愿地点生成行程，而不是显示硬编码的默认值
+    let itinerary = [];
+    const baseLat = userA.latitude || 39.9088;
+    const baseLon = userA.longitude || 116.3975;
+
+    if (customLocs.length > 0) {
+      // 按照时间排序
+      const sortedLocs = [...customLocs].sort((a, b) => {
+        const timeA = a.time || '00:00';
+        const timeB = b.time || '00:00';
+        return timeA.localeCompare(timeB);
+      });
+
+      itinerary = sortedLocs.map((loc, idx) => ({
+        time: loc.time || (idx === 0 ? '14:00' : '18:00'),
+        title: loc.name,
+        detail: loc.detail || (loc.type === 'restaurant' ? '享受美食时光' : '打卡心愿地点'),
+        // 如果有坐标则用坐标，没有则在基准点附近偏移
+        latitude: Number(loc.latitude) || (baseLat + idx * 0.01),
+        longitude: Number(loc.longitude) || (baseLon + idx * 0.015)
+      }));
+    } else {
+      // 没有任何心愿地点时的兜底
+      const firstRest = restaurants[0]?.name || '特色餐厅';
+      itinerary = [
+        { 
+          time: '15:30', 
+          title: '起点: 城市探索', 
+          detail: `在 ${city} 开启浪漫的一天`,
+          latitude: baseLat,
+          longitude: baseLon
+        },
+        { 
+          time: '18:30', 
+          title: '正餐: ' + firstRest, 
+          detail: `预约 ${firstRest}，开始美食之旅`,
+          latitude: baseLat + 0.02,
+          longitude: baseLon + 0.03
+        }
+      ];
+    }
+
+    return {
+      summary: `AI 暂时休息，已为您生成基础行程：${userA.nickname} × ${userB.nickname}${
+        customLocs.length > 0 ? `（包含 ${customLocs.length} 个心愿地点）` : ''
+      }。建议在「${city}」开启约会。`,
+      mergedTags: merged,
+      restaurants,
+      spotDescriptions,
+      itinerary,
+      extras: EXTRAS,
+      generatedAt: new Date().toISOString(),
+      isAI: false,
+    };
+  }
 }
